@@ -40,6 +40,7 @@ Based in the Philippines (PHT, UTC+8). Currently available for freelance engagem
 - Core Languages: Java, Python, .NET, JavaScript, TypeScript
 - Core Technologies: Node.js, NestJS, FastAPI, Express
 - Package Managers: NPM, Yarn
+- Databases: PostgreSQL
 
 ### APIs & Communication
 
@@ -59,7 +60,7 @@ Based in the Philippines (PHT, UTC+8). Currently available for freelance engagem
 
 ### DevOps
 
-- GitHub Actions, Docker, GCP Cloud Run
+- GitHub Actions, Docker, GCP Cloud Run, Railway
 
 ### Practices
 
