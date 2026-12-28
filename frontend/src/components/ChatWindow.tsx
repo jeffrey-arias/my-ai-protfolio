@@ -7,7 +7,7 @@ import { MessageBubble } from "./MessageBubble";
 import { SuggestedQuestions } from "./SuggestedQuestions";
 
 export function ChatWindow() {
-  const { messages, sendMessage, isStreaming } = useChat();
+  const { messages, sendMessage, isStreaming, isBlocked } = useChat();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,7 +37,13 @@ export function ChatWindow() {
         <div ref={bottomRef} />
       </div>
 
-      <ChatInput onSend={sendMessage} disabled={isStreaming} />
+      {isBlocked ? (
+        <p className="border-t border-zinc-200 bg-zinc-50 p-4 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+          This chat has been disabled because of repeated misuse.
+        </p>
+      ) : (
+        <ChatInput onSend={sendMessage} disabled={isStreaming} />
+      )}
     </div>
   );
 }

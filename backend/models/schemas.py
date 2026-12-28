@@ -1,9 +1,10 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ChatRequest(BaseModel):
-    message: str
-    session_id: str | None = None
+    # Hard cap on payload size; the guard applies a stricter limit with a strike.
+    message: str = Field(max_length=4000)
+    session_id: str | None = Field(default=None, max_length=100)
 
 
 class ScrapeRequest(BaseModel):

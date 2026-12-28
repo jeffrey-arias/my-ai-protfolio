@@ -2,11 +2,12 @@ import json
 import uuid
 
 import anthropic
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from graph.builder import build_graph
 from models.schemas import ChatRequest
+from services import guard
 from services.memory import append_turn, get_history
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -33,8 +34,26 @@ def _sse(event: str, data: dict) -> str:
 
 
 @router.post("")
-def chat(payload: ChatRequest):
+def chat(payload: ChatRequest, request: Request):
     session_id = payload.session_id or str(uuid.uuid4())
+    verdict = guard.screen(request, session_id, payload.message)
+
+    if not verdict.allowed:
+        # Answer with a guard notice instead of calling the RAG pipeline.
+        def refused():
+            yield _sse(
+                "guard",
+                {
+                    "action": verdict.action,
+                    "message": verdict.message,
+                    "retry_after": verdict.retry_after,
+                    "session_id": session_id,
+                },
+            )
+            yield _sse("done", {})
+
+        return StreamingResponse(refused(), media_type="text/event-stream")
+
     history = get_history(session_id)
 
     def stream():
