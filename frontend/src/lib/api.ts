@@ -1,3 +1,5 @@
+import type { GuardNotice } from "@/types";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export interface ChatStreamHandlers {
@@ -5,12 +7,13 @@ export interface ChatStreamHandlers {
   onSources: (sources: string[]) => void;
   onDone: () => void;
   onError: (message: string) => void;
+  onGuard: (notice: GuardNotice) => void;
 }
 
 /**
  * Posts a chat message and consumes the backend's SSE stream, dispatching
  * to the given handlers as "token" / "sources" / "done" / "error" events
- * arrive. See backend/routers/chat.py for the event contract.
+ * arrive, plus "guard" when the spam guard refuses a message. See backend/routers/chat.py for the event contract.
  */
 export async function streamChat(
   message: string,
@@ -68,6 +71,9 @@ export async function streamChat(
           break;
         case "done":
           handlers.onDone();
+          break;
+        case "guard":
+          handlers.onGuard(parsed as GuardNotice);
           break;
         case "error":
           handlers.onError(parsed.message ?? "Something went wrong");

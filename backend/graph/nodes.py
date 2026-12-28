@@ -5,6 +5,8 @@ import anthropic
 from services.embeddings import embed_query
 from services.vectorstore import query as vectorstore_query
 
+GRADER_MODEL = "claude-haiku-5-5"  # cheap, fast relevance grading
+
 INITIAL_K = 4
 RETRY_K = 8
 
@@ -49,8 +51,8 @@ def grade_node(state: dict) -> dict:
         for i, chunk in enumerate(retrieved)
     )
     response = _client.messages.create(
-        model="claude-opus-4-8",
-        max_tokens=1024,
+        model=GRADER_MODEL,
+        max_tokens=2048,  # room for adaptive thinking plus the small JSON answer
         output_config={
             "effort": "low",
             "format": {"type": "json_schema", "schema": GRADE_SCHEMA},
@@ -67,8 +69,15 @@ def grade_node(state: dict) -> dict:
             }
         ],
     )
-    text = next(block.text for block in response.content if block.type == "text")
-    relevant_indices = set(json.loads(text).get("relevant_indices", []))
+    if response.stop_reason != "end_turn":
+        # Refusal, schema failure or truncation: ground the answer in nothing
+        # rather than in chunks nobody vetted.
+        return {"graded": [], "retry_count": state["retry_count"] + 1}
+    try:
+        text = next(block.text for block in response.content if block.type == "text")
+        relevant_indices = set(json.loads(text).get("relevant_indices", []))
+    except (StopIteration, json.JSONDecodeError):
+        return {"graded": [], "retry_count": state["retry_count"] + 1}
     graded = [chunk for i, chunk in enumerate(retrieved) if i in relevant_indices]
 
     if not graded:

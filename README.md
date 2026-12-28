@@ -12,10 +12,27 @@ Playwright · Next.js · Tailwind CSS
 1. **Ingest:** `knowledge/*.md` files (and scraped pages) are split into
    paragraph-aware chunks, embedded with Vertex AI, and stored in ChromaDB.
 2. **Retrieve and grade:** a LangGraph graph retrieves the top chunks for a
-   question. Claude grades them for relevance with structured JSON output. If
+   question. Claude Haiku grades them for relevance with structured JSON output. If
    none survive, the graph retries once with a wider search.
-3. **Answer:** Claude streams an answer grounded only in the graded chunks.
+3. **Answer:** Claude Opus streams an answer grounded only in the graded chunks.
    The answer is sent as Server-Sent Events, followed by its sources.
+
+Before any of that, every message passes a **spam guard**
+([`backend/services/guard.py`](backend/services/guard.py)):
+
+- Per-visitor rate limits (8 a minute, 60 a day) and a global cap of 600
+  answered questions a day, to protect the API bill.
+- Rule-based checks for empty, oversized, link-stuffed, repeated or gibberish
+  messages.
+- A Claude Haiku classifier that labels each message as legitimate, off-topic,
+  spam, prompt injection or abuse. Off-topic questions get a polite redirect
+  without calling the main model.
+- Spam, injection attempts and flooding earn strikes. Abuse counts as all three
+  at once. Three strikes block the visitor's IP and session for 24 hours, and the
+  chat stops interacting with them.
+
+The guard keeps its state in memory, so Cloud Run runs a single instance. A
+restart clears strikes and blocks.
 
 ```
 backend/   FastAPI app — graph/ (LangGraph), routers/ (chat, ingest), services/
@@ -56,7 +73,7 @@ curl -X POST http://localhost:8000/api/ingest/knowledge -H "X-Admin-Password: $A
 
 | Method | Path | Notes |
 |---|---|---|
-| `POST` | `/api/chat` | `{message, session_id?}`, returns an SSE stream of `token`, `sources`, `done` and `error` events |
+| `POST` | `/api/chat` | `{message, session_id?}`, returns an SSE stream of `token`, `sources`, `guard`, `done` and `error` events |
 | `POST` | `/api/ingest/knowledge` | admin: re-index `knowledge/` |
 | `POST` | `/api/ingest/url` | admin: `{url}`, scrape and index a page |
 | `GET` | `/api/ingest/sources` | admin: indexed sources and chunk counts |
