@@ -1,0 +1,11 @@
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+!.env.example
+backend/venv
+backend/chroma_db
+frontend
+.git
+.github
+**/.DS_Store
