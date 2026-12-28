@@ -67,15 +67,18 @@ Admin endpoints require the `X-Admin-Password` header.
 
 ## Deploy
 
-- **Backend:** Google Cloud Run, via
-  [`.github/workflows/deploy-backend.yml`](.github/workflows/deploy-backend.yml).
-- **Frontend:** Vercel, via
-  [`.github/workflows/deploy-frontend.yml`](.github/workflows/deploy-frontend.yml).
-
-Both workflows are skipped until the repository variables `DEPLOY_BACKEND` and
-`DEPLOY_FRONTEND` are set to `true`. Each file lists the variables, secrets and
-cloud setup it needs.
+- **Backend:** Google Cloud Run (project `my-ai-portfolio-ot6g`, `us-central1`),
+  deployed by [`.github/workflows/deploy-backend.yml`](.github/workflows/deploy-backend.yml)
+  on every push to `main` that touches `backend/` or `knowledge/`. GitHub
+  authenticates to GCP with Workload Identity Federation, so no service account
+  keys are stored. The Anthropic key and admin password are kept in Secret Manager.
+- **Frontend:** Vercel, through Vercel's GitHub integration (root directory
+  `frontend/`). Pushes to `main` deploy to production, and other branches get
+  preview deployments. [`deploy-frontend.yml`](.github/workflows/deploy-frontend.yml)
+  is an alternative that deploys with the Vercel CLI instead. It stays disabled
+  unless the repository variable `DEPLOY_FRONTEND` is `true`.
 
 Cloud Run's filesystem is ephemeral. The knowledge base is re-indexed on each
 new instance, but URLs indexed through `/api/ingest/url` are not kept across
-restarts.
+restarts. The backend accepts browser requests only from `FRONTEND_URL`, so
+preview deployments can't call the production backend.
