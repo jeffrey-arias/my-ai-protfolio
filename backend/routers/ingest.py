@@ -34,8 +34,12 @@ def ingest_knowledge(x_admin_password: str | None = Header(default=None)):
     if not chunks:
         return IngestResponse(status="ok", chunks_indexed=0, sources=[])
 
-    _embed_and_store(chunks)
     sources = sorted({c["source"] for c in chunks})
+    # Chunk ids are positional, so a file that shrank would leave stale
+    # trailing chunks behind if we only upserted. Clear each file first.
+    for source in sources:
+        delete_source(source)
+    _embed_and_store(chunks)
     return IngestResponse(status="ok", chunks_indexed=len(chunks), sources=sources)
 
 
