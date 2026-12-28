@@ -12,7 +12,8 @@ on:
 # Skipped until the repository variable DEPLOY_BACKEND is set to "true".
 # Setup (once):
 #   Variables: DEPLOY_BACKEND, GCP_PROJECT_ID, GCP_REGION (e.g. us-central1),
-#              CLOUD_RUN_SERVICE (e.g. my-ai-portfolio-backend), FRONTEND_URL
+#              CLOUD_RUN_SERVICE (e.g. my-ai-portfolio-backend), FRONTEND_URL,
+#              CLOUD_RUN_SERVICE_ACCOUNT (the runtime service account's email)
 #   Secrets:   GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT
 #   GCP:       an Artifact Registry Docker repo named "my-ai-portfolio", and
 #              Secret Manager secrets "anthropic-api-key" and "admin-password"
@@ -49,7 +50,7 @@ jobs:
           service: ${{ vars.CLOUD_RUN_SERVICE }}
           region: ${{ vars.GCP_REGION }}
           image: ${{ env.IMAGE }}
-          flags: --allow-unauthenticated --memory=2Gi --cpu=1
+          flags: --allow-unauthenticated --memory=2Gi --cpu=1 --service-account=${{ vars.CLOUD_RUN_SERVICE_ACCOUNT }}
           env_vars: |
             GOOGLE_CLOUD_PROJECT=${{ vars.GCP_PROJECT_ID }}
             GOOGLE_CLOUD_LOCATION=${{ vars.GCP_REGION }}
