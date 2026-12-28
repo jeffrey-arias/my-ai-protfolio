@@ -1,12 +1,108 @@
 # Jeffrey Arias — Projects
 
-## Templi Proofing App (2026, ongoing)
+## Templi Orders Engine (June 2026 – present)
 
-An internal design and content proofing/review tool built for Templi, letting stakeholders review, annotate, and approve design and content proofs before they go live.
+The Templi Orders Engine is Templi's internal operations platform: the system the whole team uses to run every custom-branded merchandise order from intake to delivery and profit. Templi sells custom merchandise through a Magento 2 storefront; the Orders Engine sits next to it and tracks each order through staged statuses — intake, artwork proofing, vendor purchase order, production, shipping, delivery and profitability.
+Role: Lead Full-stack Developer (primary author, roughly 1,100 of the first ~1,200 commits).
+Stack: Next.js 15 (App Router), React 18, TypeScript, Tailwind CSS, Prisma, MongoDB (migrated from SQLite to PostgreSQL to MongoDB), NextAuth, Node.js 24, Railway (Nixpacks), Google Cloud Storage, AWS S3, AWS Lambda + EventBridge, SendGrid, Slack, CopilotKit, LangGraph, Anthropic Claude API.
+Integrations: Magento 2 (REST and GraphQL), Trello, Gorgias, QuickBooks, SF Express, UPS, FedEx, Google Drive, Slack, SendGrid.
+
+The Orders Engine started in June 2026 as the Templi Proofing App — a standalone tool for sending design proofs to customers — and within two months Jeffrey grew the same codebase into Templi's full order management system. It now contains several apps that share one login, one database and one role system: the Proofing App, the Orders board and order workspace, a Shipping Costs app, a headless CMS, a CRM workspace, SF Express fulfillment, reporting, and AI agents. Staff sign in with roles (Admin, Artist, Coordinator, Manager, Accounting, Service), with Google OAuth plus password login and admin approval.
+
+Orders Engine core features built by Jeffrey:
+
+- Orders board with grid and list views, filters by assignee, status, due date, labels and profit margin, batch actions such as batch-sending vendor POs, and delta refresh
+- Redesigned order workspace: a stage-progress ladder, tabs for Overview, Order Details, Artwork, Conversations, Internal Notes and Fulfillment, an on-time status badge, custom fields, labels, checklists, attachments, @mention comments and an activity timeline
+- Reorders detected from Magento and fast-tracked, reusing the previously approved proof
+- Vendor purchase orders and invoices pulled from QuickBooks, automatic vendor and coordinator assignment, and per-order Google Drive folders
+- Live UPS and FedEx tracking that fills in delivered dates and closes orders automatically
+- Two-way Trello sync (card fields, labels, due dates, checklists, comments) with a reconciliation job and database locks
+- SF Express warehouse fulfillment: outbound orders with status mapping and tracking, inventory per warehouse, inbound shipments (ASN) with carton labels, inbound kits with a bilingual English/Chinese factory pack PDF, and case packs
+- Reports: proof approval time, first-proof turnaround, revisions, fulfillment time, on-time delivery (separating internal from client-caused delays, with CSV export), and profitability by vendor, product and customer
+- In-app notifications, Slack direct messages, and email reminders run by scheduled AWS Lambda functions
+- An in-house email template system (Handlebars + SendGrid, with a send log) and an HTML-to-PDF template system rendered with headless Chromium (Puppeteer), both exposed to Templi's other apps through token-authenticated APIs
+- Monitoring pages with logs of Magento, Trello, Gorgias and Cloud Storage calls and app errors
+- AI agents inside the dashboard: a CopilotKit chat connected to LangGraph agent servers (an Orders Engine agent plus UPS, account manager, email marketing, SEO, QA and other agents), and an Agentic Workflows page where agent runs are saved and a person can approve or reject an agent's paused step before it continues
+
+Jeffrey moved the Orders Engine's database twice as it grew — SQLite to PostgreSQL in July 2026, then PostgreSQL to MongoDB in September 2026 with a custom migration script — and runs it on Railway with Google Cloud Storage for files and AWS Lambda for scheduled jobs.
+
+## Templi Proofing App (June 2026 – present, part of the Templi Orders Engine)
+
+The Templi Proofing App is the customer artwork approval tool Jeffrey built for Templi. An artist uploads proof files for a Magento order, the app creates a proof batch with a private expiring link and emails the customer, and the customer approves or rejects each item on a public proof page. Every decision flows back to Magento and Trello and notifies staff. It launched as a standalone app in June 2026 and became the first module of the Templi Orders Engine; the standalone version was retired in September 2026.
+Role: Full-stack Developer (sole developer of the proofing flow, plus the Magento-side endpoints).
+Stack: Next.js 15, React, TypeScript, Tailwind CSS, Prisma, MongoDB, react-pdf / pdf.js, react-dropzone, SendGrid, Google Cloud Storage, Google Drive API, Apollo Client (Magento GraphQL), Magento 2 (PHP), Railway.
+
+Templi Proofing App features:
+
+- Customer proof page with per-item Approve / Reject, a three-column layout with draggable dividers, zoom-to-fit PDF previews and auto-advance to the next item
+- Three proof types: a single design, multiple sizes, or multiple options where the customer picks exactly one
+- Revisions: when rejecting, the customer can add notes, replacement artwork and attachments; approvals are locked once given
+- A customer–staff conversation thread on each proof, with internal and Trello comments hidden from the customer
+- Share-by-email, resend, replace proof and replace approved proof, with already-decided items carried forward
+- Expiring links, with approved links kept permanent
+- Automatic 24-hour reminder emails plus a manual follow-up button
+- Branded SendGrid emails for proof ready, reminders, approvals and rejections, with supplier names and internal IDs kept out of anything the customer sees
+- Staff dashboard for active, approved and cancelled proofs, and a proof history on every order
+- Artwork handling: a proxy that fixes Magento SVG artwork stored with the wrong content type, bulk download with original filenames, and per-item artwork upload for offline orders
+- Trello automation: cards created or moved on approval, proof files attached, and rate-limit retries
+
+On the Magento 2 side, Jeffrey built a dedicated Templi_ProofingApp PHP module. It adds a proof approval API, exposes proofs and artwork on order items through REST, and adds endpoints to set orders in production, set estimated ship and delivery dates (emailing the customer when dates change) and add order comments. Its observers push QuickBooks invoice and PO events back to the proofing app, and outgoing calls are queued and retried.
+
+## Templi Shipping Costs App (December 2026, part of the Templi Orders Engine)
+
+The Shipping Costs app reconciles Templi's weekly UPS invoices against orders, so that every order's profit margin includes the real shipping cost. Staff upload the UPS Billing Data CSV; the app groups charge rows into shipments, matches each one to an order with a set of rules, and posts approved costs to the order, which updates its margin immediately.
+Role: Full-stack Developer (sole developer).
+Stack: Next.js 15, TypeScript, Prisma, MongoDB, pdf.js, UPS Time in Transit API, d3-geo, Tailwind CSS.
+
+Templi Shipping Costs App features:
+
+- UPS Billing Data CSV import that tolerates layout changes (finds the tracking-number column automatically) and refuses to post unless the rows add up to the invoice total
+- Duplicate-invoice protection, with later UPS corrections added on top of an order's existing shipping cost
+- Seven matching rules, from strongest to weakest: tracking number, tagged PO number plus ZIP, bare PO number plus ZIP, correction to an already-matched shipment, same-address boxes, samples, and fees sent to overhead
+- Rules that earn trust: each rule starts at "ask a person", is promoted to spot-checking and then full automation after 50 clean approvals across at least 3 invoices, and drops a level whenever a person corrects it
+- Learned rules: when staff correct a match they can save it as a new rule for that sender and address
+- Guardrails that always require a person: shipments over $500, credits over $50, archived, cancelled or delivered orders, and any match that would push an order's margin below 15%
+- Review screen with approve, adjust, split a shipment across several orders, undo, bulk approve, and a "profit if approved" preview
+- Order profit margin (invoice minus PO minus shipping) shown on order cards and the order page, with color-coded bands and a profitability panel; PO and invoice totals are read from PDF text with pdf.js
+- Profitability report by vendor, product, customer and order type, with a monthly trend
+- UPS Ground Maps tool: a map of US counties colored by UPS Ground business days from an origin ZIP, built on the UPS Time in Transit API, with county shapes pre-projected using d3-geo so the browser needs no map library
+
+## Templi CMS App (November – December 2026, part of the Templi Orders Engine)
+
+The Templi CMS App is an in-house headless CMS that replaced Hygraph and Builder.io as the content source for the templi.com storefront. Jeffrey built the CMS inside the Templi Orders Engine, migrated all live content off both third-party platforms, and removed Hygraph from the storefront entirely. That removal touched 111 files and was urgent, because the old Hygraph project no longer existed and any fresh build would have failed.
+Role: Full-stack Developer (built the headless CMS and led the migration; the team's Page Publisher SEO tool was built alongside it by teammates).
+Stack: Next.js 15, React, TypeScript, Prisma, MongoDB, Google Cloud Storage, TipTap, CodeMirror, GraphCommerce (Next.js storefront), Magento 2 GraphQL Mesh, Incremental Static Regeneration (ISR).
+
+Templi CMS App features:
+
+- CMS projects with Schema, Models, Content and Settings tabs, modeled on Hygraph's split between schema and content
+- Nine field types (text, rich text, number, boolean, date, enum, asset, reference and embedded model), with entry forms generated from the schema and server-side validation
+- Asset uploads to Google Cloud Storage behind stable URLs that redirect to freshly signed links
+- Per-project API keys and allowed origins, and a public read API with CORS for the storefront
+- On the storefront, homepage rows (hero banner, brands, featured categories, reviews, socials) load from the CMS with ISR every 5 minutes, and a CMS outage skips a row instead of breaking the page
+- A new /blog index on templi.com built from published Page Publisher posts, with hero images and on-demand revalidation
+
+Templi CMS migration work by Jeffrey:
+
+- Seeded CMS schemas that mirror the five Hygraph homepage row components field for field
+- Migrated live Hygraph content and re-hosted every image on Templi's own Google Cloud Storage, so nothing depends on Hygraph anymore
+- Imported 85 blog posts as drafts for review: 66 from Hygraph and 19 from Builder.io (scraped from the live rendered pages because no Builder API key was available), merging authors and skipping duplicates
+- Removed Hygraph from the storefront: replaced service pages, footer and promo bar with static content, dropped Hygraph from the GraphQL Mesh, and added redirects
+
+## Templi CRM App (September – December 2026, part of the Templi Orders Engine)
+
+The Templi CRM App is the customer-relationship side of the Templi Orders Engine. It is in its planning and early-build stage. Shipped so far: a Companies directory with AI classification, a Customers area for managing customers' supplies and warehouse stock, and a CRM workspace where the team plans the full CRM against previews built from live order data.
 Role: Full-stack Developer.
-URL: https://templi-proofing-app-production.up.railway.app/
-Stack: React, Next.js, TypeScript, Tailwind CSS, REST APIs, PostgreSQL, Magento 2, GCP, Railway, with integrations into Gorgias and Trello.
-Currently building this full-stack proofing/review application for Templi, streamlining design and content approval workflows with integrations into Gorgias for support/ticketing context, Trello for task tracking, and Magento 2 for storefront content. Deployed on Railway with GCP backing services.
+Stack: Next.js 15, TypeScript, Prisma, MongoDB, Anthropic Claude API (with the web search tool), Magento 2 REST, SF Express API.
+
+Templi CRM App features:
+
+- Companies directory built from Magento customers, with company names normalized so near-duplicates merge into one record, and a resumable background sync that picks up only new or changed customers after the first full run
+- AI company classification: Claude, using its web search tool, labels each company by business type (restaurant, café, hospitality, manufacturing and so on) and writes a short reason a person can check; it runs on a schedule and on demand, with database locks
+- Company pages showing members and order history
+- Customers area: Magento customers and their supplies, warehouse stock linked to SF Express products, and a monthly usage chart comparing observed with expected consumption
+- CRM planning workspace: a phased implementation plan of about 34 tickets with owners, statuses and threaded comments, so account managers and accounting can agree on the roadmap
+- Live previews built from existing order data: customer health ("slipping" or "at risk" based on how overdue the next order is), lifetime value, progress against account-manager sales quotas, and a 90-day vendor scorecard for on-time shipping and delivery
 
 ## MedDigest LLC (2024)
 
@@ -170,14 +266,6 @@ URL: https://github.com/jeffrey-arias/xls-merger-react
 Stack: React, Redux-Thunk, Material UI, JavaScript, Sass, Java, Spring Boot, GitHub.
 A full-stack tool for merging and visualizing Excel data, with a React/Redux front-end consuming a Java Spring Boot API, including PDF export functionality.
 
-## my-ai-portfolio (2025)
-
-A personal AI assistant powered by Retrieval-Augmented Generation (RAG). Answers questions about Jeffrey Arias as a freelance engineer by indexing his portfolio, LinkedIn, and personal knowledge base files.
-Role: AI Engineer and Full-stack Developer.
-URL: https://github.com/jeffrey-arias/my-ai-portfolio
-Stack: FastAPI, LangGraph, LangChain, ChromaDB, Vertex AI, Next.js, Tailwind CSS, TypeScript, Python, GCP Cloud Run, GitHub Actions.
-Built a full RAG pipeline from scratch — web scraping, text chunking, vector embeddings, similarity search, and a stateful LangGraph agent that retrieves, grades, and cites sources before generating answers. Deployed the FastAPI backend to GCP Cloud Run and the Next.js frontend to Vercel with automated CI/CD via GitHub Actions.
-
 ## my-new-portfolio (2025)
 
 Personal developer portfolio refactored from a Create React App class-component setup to a fully modern stack.
@@ -186,34 +274,36 @@ URL: https://jeffrey-arias.github.io/my-new-portfolio
 Stack: React 18, Vite, Tailwind CSS v3, Context API, Framer Motion, GitHub Actions, GitHub Pages.
 Ground-up refactor replacing jQuery, Bootstrap, and class components with React hooks, Context API for theming, Vite for builds, and automated GitHub Actions deployment.
 
-## my-ai-portfolio (2025)
+## my-ai-portfolio (2025 – 2026)
 
 A personal AI assistant powered by Retrieval-Augmented Generation (RAG).
 Answers questions about Jeffrey Arias as a freelance engineer by indexing
 his portfolio, LinkedIn, and personal knowledge base markdown files.
 Role: AI Engineer and Full-stack Developer.
 URL: https://github.com/jeffrey-arias/my-ai-portfolio
-Stack: FastAPI, LangGraph, LangChain, ChromaDB, Vertex AI, Next.js,
-Tailwind CSS, TypeScript, Python, GCP Cloud Run, GitHub Actions.
+Stack: Python, FastAPI, LangGraph, ChromaDB, Vertex AI embeddings,
+Anthropic Claude API, Playwright, BeautifulSoup, Next.js, React,
+Tailwind CSS, TypeScript.
 
 This project demonstrates a full RAG pipeline built from scratch:
 
-- Web scraping with Playwright and BeautifulSoup
-- Text chunking with paragraph-aware splitting
-- Vector embeddings stored in ChromaDB (local file mode)
-- LangGraph stateful agent with retrieve, grade, generate, and cite nodes
-- Streaming SSE responses from FastAPI to a Next.js chat UI
-- Source citations attached to every answer
-- Admin panel for managing indexed URLs and uploaded markdown files
-- Deployed FastAPI backend to GCP Cloud Run
-- Next.js frontend deployed to Vercel
-- Automated CI/CD for both via GitHub Actions
+- Web scraping of JavaScript-rendered pages with Playwright and BeautifulSoup
+- Paragraph-aware text chunking with sentence fallback and overlap
+- Vertex AI text embeddings stored in ChromaDB (local persistent mode, cosine similarity)
+- A LangGraph retrieve-and-grade loop: Claude grades retrieved chunks for
+  relevance with structured JSON output, and the graph retries once with a
+  wider search if nothing relevant survives
+- Streaming Server-Sent Events from FastAPI to a Next.js chat UI, with
+  source citations attached to every answer
+- Short per-session conversation memory
+- Admin-protected API endpoints for re-indexing knowledge files, scraping
+  URLs, and listing or removing indexed sources
+- Planned: deployment of the backend to GCP Cloud Run and the frontend to
+  Vercel with GitHub Actions CI/CD, plus an admin UI
 
 The AI agent doesn't just retrieve and dump text — it grades retrieved
 chunks for relevance, loops back if results are poor, then generates
-a grounded answer with source attribution. Built to showcase production
-AI engineering skills including LangGraph orchestration, RAG pipeline
-design, and GCP deployment.
+a grounded answer with source attribution.
 
 ## my-pokedex-with-ai (2025)
 
