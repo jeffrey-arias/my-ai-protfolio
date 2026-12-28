@@ -20,6 +20,9 @@ on:
 #              readable by the Cloud Run runtime service account, which also
 #              needs roles/aiplatform.user for Vertex AI embeddings.
 
+# --max-instances=1 keeps the spam guard's in-memory state shared by every
+# request and caps Cloud Run cost.
+
 jobs:
   deploy:
     if: vars.DEPLOY_BACKEND == 'true'
@@ -50,7 +53,7 @@ jobs:
           service: ${{ vars.CLOUD_RUN_SERVICE }}
           region: ${{ vars.GCP_REGION }}
           image: ${{ env.IMAGE }}
-          flags: --allow-unauthenticated --memory=2Gi --cpu=1 --service-account=${{ vars.CLOUD_RUN_SERVICE_ACCOUNT }}
+          flags: --allow-unauthenticated --memory=2Gi --cpu=1 --max-instances=1 --service-account=${{ vars.CLOUD_RUN_SERVICE_ACCOUNT }}
           env_vars: |
             GOOGLE_CLOUD_PROJECT=${{ vars.GCP_PROJECT_ID }}
             GOOGLE_CLOUD_LOCATION=${{ vars.GCP_REGION }}

@@ -1,8 +1,31 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { streamChat } from "@/lib/api";
 import type { ChatMessage } from "@/types";
+
+const BLOCKED_KEY = "chat_blocked_until";
+const BLOCKED_EVENT = "chat-blocked-change";
+
+// The blocked flag lives in localStorage so it survives reloads; the server
+// enforces the block regardless.
+function subscribeBlocked(onChange: () => void): () => void {
+  window.addEventListener(BLOCKED_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(BLOCKED_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function isBlockedNow(): boolean {
+  return Number(window.localStorage.getItem(BLOCKED_KEY) ?? 0) > Date.now();
+}
+
+function markBlocked(seconds: number): void {
+  window.localStorage.setItem(BLOCKED_KEY, String(Date.now() + seconds * 1000));
+  window.dispatchEvent(new Event(BLOCKED_EVENT));
+}
 
 function createId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -24,11 +47,12 @@ export function useChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [sessionId] = useState(getSessionId);
+  const isBlocked = useSyncExternalStore(subscribeBlocked, isBlockedNow, () => false);
 
   const sendMessage = useCallback(
     async (text: string) => {
       const trimmed = text.trim();
-      if (!trimmed || isStreaming) return;
+      if (!trimmed || isStreaming || isBlocked) return;
 
       const userMessage: ChatMessage = { id: createId(), role: "user", content: trimmed };
       const assistantId = createId();
@@ -56,6 +80,16 @@ export function useChat() {
         onDone: () => {
           setIsStreaming(false);
         },
+        onGuard: (notice) => {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId
+                ? { ...m, content: notice.message, pending: false, notice: true }
+                : m
+            )
+          );
+          if (notice.action === "blocked") markBlocked(notice.retry_after ?? 86_400);
+        },
         onError: (message) => {
           setMessages((prev) =>
             prev.map((m) =>
@@ -72,8 +106,8 @@ export function useChat() {
         },
       });
     },
-    [isStreaming, sessionId]
+    [isStreaming, isBlocked, sessionId]
   );
 
-  return { messages, sendMessage, isStreaming };
+  return { messages, sendMessage, isStreaming, isBlocked };
 }
