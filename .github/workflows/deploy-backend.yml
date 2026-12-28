@@ -1,0 +1,60 @@
+name: Deploy backend (Cloud Run)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "knowledge/**"
+      - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch:
+
+# Skipped until the repository variable DEPLOY_BACKEND is set to "true".
+# Setup (once):
+#   Variables: DEPLOY_BACKEND, GCP_PROJECT_ID, GCP_REGION (e.g. us-central1),
+#              CLOUD_RUN_SERVICE (e.g. my-ai-portfolio-backend), FRONTEND_URL
+#   Secrets:   GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT
+#   GCP:       an Artifact Registry Docker repo named "my-ai-portfolio", and
+#              Secret Manager secrets "anthropic-api-key" and "admin-password"
+#              readable by the Cloud Run runtime service account, which also
+#              needs roles/aiplatform.user for Vertex AI embeddings.
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_BACKEND == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/my-ai-portfolio/backend:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push image
+        run: |
+          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+          docker build -f backend/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.CLOUD_RUN_SERVICE }}
+          region: ${{ vars.GCP_REGION }}
+          image: ${{ env.IMAGE }}
+          flags: --allow-unauthenticated --memory=2Gi --cpu=1
+          env_vars: |
+            GOOGLE_CLOUD_PROJECT=${{ vars.GCP_PROJECT_ID }}
+            GOOGLE_CLOUD_LOCATION=${{ vars.GCP_REGION }}
+            FRONTEND_URL=${{ vars.FRONTEND_URL }}
+            AUTO_INDEX_ON_STARTUP=true
+          secrets: |
+            ANTHROPIC_API_KEY=anthropic-api-key:latest
+            ADMIN_PASSWORD=admin-password:latest

@@ -73,6 +73,13 @@ def delete_source(source: str):
         print(f"🗑️  Deleted {len(results['ids'])} chunks from {source}")
 
 
+def count() -> int:
+    """
+    Total number of chunks currently indexed
+    """
+    return collection.count()
+
+
 def list_sources() -> list[dict]:
     """
     Returns all indexed sources and their chunk counts

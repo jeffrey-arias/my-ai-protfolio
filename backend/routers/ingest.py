@@ -24,12 +24,10 @@ def _embed_and_store(chunks: list[dict]) -> None:
     add_chunks(chunks)
 
 
-@router.post("/knowledge", response_model=IngestResponse)
-def ingest_knowledge(x_admin_password: str | None = Header(default=None)):
+def index_knowledge() -> IngestResponse:
     """
     Re-parses every .md file in knowledge/ and (re)indexes it into Chroma.
     """
-    _require_admin(x_admin_password)
     chunks = parse_all_knowledge()
     if not chunks:
         return IngestResponse(status="ok", chunks_indexed=0, sources=[])
@@ -41,6 +39,12 @@ def ingest_knowledge(x_admin_password: str | None = Header(default=None)):
         delete_source(source)
     _embed_and_store(chunks)
     return IngestResponse(status="ok", chunks_indexed=len(chunks), sources=sources)
+
+
+@router.post("/knowledge", response_model=IngestResponse)
+def ingest_knowledge(x_admin_password: str | None = Header(default=None)):
+    _require_admin(x_admin_password)
+    return index_knowledge()
 
 
 @router.post("/url", response_model=IngestResponse)
