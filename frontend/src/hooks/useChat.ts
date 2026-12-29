@@ -105,6 +105,17 @@ export function useChat() {
           setIsStreaming(false);
         },
       });
+
+      // The input is locked while streaming, so always unlock it here, even if
+      // the connection closed without a "done" or "error" event.
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId && m.pending
+            ? { ...m, content: "Sorry, no reply came back. Please try again.", pending: false }
+            : m
+        )
+      );
+      setIsStreaming(false);
     },
     [isStreaming, isBlocked, sessionId]
   );
